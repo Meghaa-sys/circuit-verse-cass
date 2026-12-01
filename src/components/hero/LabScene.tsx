@@ -41,6 +41,24 @@ function getGlow() {
   return glowTex;
 }
 
+let shadowTex: THREE.CanvasTexture | null = null;
+function getShadow() {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(8,5,18,0.88)');
+  gr.addColorStop(0.45, 'rgba(10,6,22,0.52)');
+  gr.addColorStop(0.75, 'rgba(13,10,26,0.18)');
+  gr.addColorStop(1, 'rgba(13,10,26,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  shadowTex = new THREE.CanvasTexture(c);
+  shadowTex.colorSpace = THREE.SRGBColorSpace;
+  return shadowTex;
+}
+
 function Glow({
   position, scale, color, base = 0.4, amp = 0.15, speed = 1, phase = 0,
 }: { position: [number, number, number]; scale: [number, number]; color: string; base?: number; amp?: number; speed?: number; phase?: number }) {
@@ -96,11 +114,11 @@ function Backdrop({ tex }: { tex: THREE.Texture }) {
     <group position={[px, 0, BG_Z]}>
       <mesh>
         <planeGeometry args={[w, h]} />
-        <meshBasicMaterial map={tex} toneMapped={false} color="#f6f2fb" />
+        <meshBasicMaterial map={tex} toneMapped={false} color="#dfd8ef" />
       </mesh>
       {/* animated light pulses locked to features of the lab art */}
-      <Glow position={at(0.63, 0.08)} scale={sz(0.52, 0.16)} color="#FF7A2E" base={0.3} amp={0.14} speed={1.2} />
-      <Glow position={at(0.63, 0.67)} scale={sz(0.58, 0.17)} color="#FF7A2E" base={0.36} amp={0.18} speed={1.0} phase={1} />
+      <Glow position={at(0.63, 0.08)} scale={sz(0.52, 0.16)} color="#FF7A2E" base={0.22} amp={0.1} speed={1.2} />
+      <Glow position={at(0.63, 0.67)} scale={sz(0.58, 0.17)} color="#FF7A2E" base={0.18} amp={0.09} speed={1.0} phase={1} />
       <Glow position={at(0.55, 0.32)} scale={sz(0.11, 0.62)} color="#D8B4FF" base={0.1} amp={0.05} speed={0.7} />
       <Glow position={at(0.095, 0.38)} scale={sz(0.24, 0.32)} color="#A855F7" base={0.2} amp={0.08} speed={1.7} />
       <Glow position={at(0.9, 0.45)} scale={sz(0.2, 0.22)} color="#A855F7" base={0.17} amp={0.07} speed={1.4} phase={2} />
@@ -160,28 +178,49 @@ void main(){
   vec4 c = texture2D(uMap, vUv);
   vec3 col = c.rgb; float a = c.a;
   float lum = dot(col, vec3(.2126,.7152,.0722));
-  float warm = smoothstep(.18,.8,col.r) * smoothstep(.02,.35,col.r-col.b);
+  float warm = smoothstep(.18,.78,col.r) * smoothstep(.02,.32,col.r-col.b);
   float pulse = .5+.5*sin(uTime*2.0 + vUv.y*8.0 - vUv.x*3.0);
-  col += col*warm*(.22+.5*pulse);                                   // circuit lines & eyes breathe
-  float d1 = distance(vW.xy, uLightA.xy)/uLightR;                   // warm bounce from the floating chip
-  float la = 1.0/(1.0+d1*d1*2.2); la *= la;
-  float flick = .88+.12*sin(uTime*3.1)+.04*sin(uTime*11.0);
-  col += vec3(1.,.46,.14)*la*flick*(.08+lum*1.15);
-  float d2 = distance(vW.xy, uLightB.xy)/(uLightR*1.2);             // cursor light
-  float lb = 1.0/(1.0+d2*d2*3.0); lb *= lb;
-  col += vec3(1.,.5,.2)*lb*.45*(.04+lum*1.0)*uLightB.z;
-  float ar = texture2D(uMap, vUv+vec2(uPx.x*5.,0.)).a;             // orange rim light (right / below)
-  float ab = texture2D(uMap, vUv+vec2(0.,-uPx.y*5.)).a;
-  float rim = a*(1.-ar) + a*(1.-ab)*.6;
-  col += vec3(1.,.5,.16)*rim*(.5+.35*pulse);
-  if (uReflect > .5) { a *= .26*(1.-smoothstep(0.,.5,vUv.y)); col *= .8; }
-  else { a *= smoothstep(0.,.13,vUv.y); }                           // sink into the floor haze
-  gl_FragColor = vec4(col, a*uOpacity);
+
+  // Keep dark cloak & hood fabric moody and deep while keeping glowing eyes/circuits crisp
+  vec3 deep = pow(max(col, vec3(0.0)), vec3(1.16)) * 0.78;
+  col = mix(deep, col, warm * 0.85);
+  col += col * warm * (.14 + .26 * pulse);
+
+  // Warm bounce from floating chip: strictly luminance-gated so black mask & shadows never wash out
+  float d1 = distance(vW.xy, uLightA.xy) / (uLightR * 0.85);
+  float la = 1.0 / (1.0 + d1 * d1 * 3.8); la *= la;
+  float flick = .88 + .12 * sin(uTime * 3.1) + .04 * sin(uTime * 11.0);
+  float catchMask = smoothstep(.014, .22, lum);
+  col += vec3(1., .42, .12) * la * flick * catchMask * (.16 + lum * .38);
+
+  // Subtle cursor glint on lit folds without lifting shadows
+  float d2 = distance(vW.xy, uLightB.xy) / (uLightR * 1.15);
+  float lb = 1.0 / (1.0 + d2 * d2 * 3.2); lb *= lb;
+  col += vec3(1., .48, .18) * lb * .24 * catchMask * uLightB.z;
+
+  // Localized subtle edge glint only near the floating chip (no full-silhouette sticker outline)
+  float ar = texture2D(uMap, vUv + vec2(uPx.x * 4., 0.)).a;
+  float ab = texture2D(uMap, vUv + vec2(0., -uPx.y * 4.)).a;
+  float rim = (a * (1. - ar) + a * (1. - ab) * .5) * smoothstep(.16, .62, vUv.y);
+  col += vec3(1., .46, .14) * rim * la * (.35 + .2 * pulse);
+
+  // Smooth floor, side-cape & anti-aliased fringe blending into the dark lab room
+  float floorFade = smoothstep(.0, .18, vUv.y);
+  float sideFade = smoothstep(.02, .18, vUv.x) * (1. - smoothstep(.82, .98, vUv.x));
+  float lowerSide = mix(1., sideFade, smoothstep(.42, .05, vUv.y) * .65);
+  col *= mix(.52, 1., floorFade);
+  col = mix(vec3(.004, .003, .012), col, smoothstep(.08, .85, a));
+
+  if (uReflect > .5) { a *= .14 * (1. - smoothstep(0., .34, vUv.y)); col *= .45; }
+  else { a *= floorFade * lowerSide; }
+
+  gl_FragColor = vec4(col, a * uOpacity);
   #include <colorspace_fragment>
 }`;
 
 function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THREE.Texture; slot: MutableRefObject<SlotRect>; quality: Quality }) {
   const group = useRef<THREE.Group>(null);
+  const shadowM = useRef<THREE.Mesh>(null);
   const body = useRef<THREE.Mesh>(null);
   const refl = useRef<THREE.Mesh>(null);
   const chipG = useRef<THREE.Group>(null);
@@ -213,6 +252,7 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
     group.current.rotation.x = damp(group.current.rotation.x, -pointer.sy * 0.035, 4, dt);
 
     body.current.scale.set(W, H, 1);
+    if (shadowM.current) { shadowM.current.position.set(0, -H * 0.06, -0.25); shadowM.current.scale.set(W * 1.2, H * 1.18, 1); }
     if (refl.current) { refl.current.scale.set(W, -H, 1); refl.current.position.set(0, -H, 0); }
 
     // chip & rings follow the art's hand position
@@ -226,8 +266,8 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
     }
     if (ringsG.current) { ringsG.current.position.set(cx, cy, unit * 0.2); ringsG.current.scale.setScalar(unit); }
     if (glowM.current) {
-      glowM.current.position.set(cx, cy, unit * 0.1);
-      glowM.current.scale.setScalar(unit * (3.0 + 0.25 * Math.sin(t * 1.6)));
+      glowM.current.position.set(cx, cy, unit * 0.18);
+      glowM.current.scale.setScalar(unit * (1.85 + 0.16 * Math.sin(t * 1.6)));
     }
     if (light.current) { light.current.position.set(cx, cy, unit * 1.3); light.current.intensity = 4.6 * unit * unit * (0.9 + 0.1 * Math.sin(t * 3.1)); }
     if (violet.current) { violet.current.position.set(cx - unit * 2.6, cy + unit * 2.4, unit * 2); violet.current.intensity = 5 * unit * unit; }
@@ -250,6 +290,11 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
 
   return (
     <group ref={group}>
+      {/* deep ambient shadow behind mascot so it grounds naturally into the lab room */}
+      <mesh ref={shadowM} renderOrder={1}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={getShadow()} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
       <mesh ref={body} renderOrder={2}>
         <planeGeometry args={[1, 1, 32, 32]} />
         <shaderMaterial vertexShader={mascotVert} fragmentShader={mascotFrag} uniforms={uniforms} transparent depthWrite={false} />
@@ -259,10 +304,10 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
         <shaderMaterial vertexShader={mascotVert} fragmentShader={mascotFrag} uniforms={reflUniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* warm bloom around the chip */}
+      {/* tight warm bloom around the floating chip only */}
       <mesh ref={glowM} renderOrder={3}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial map={getGlow()} color="#FF7A2E" transparent opacity={0.3} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={getGlow()} color="#FF7A2E" transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
 
       <ambientLight intensity={0.35} color="#7a5cc0" />
@@ -448,8 +493,8 @@ function Scene({ quality, slot, onReady, bloom }: { quality: Quality; slot: Muta
       )}
       {bloom && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          <Bloom intensity={0.85} luminanceThreshold={0.34} luminanceSmoothing={0.35} mipmapBlur radius={0.72} />
-          <Vignette offset={0.28} darkness={0.55} />
+          <Bloom intensity={0.68} luminanceThreshold={0.44} luminanceSmoothing={0.35} mipmapBlur radius={0.68} />
+          <Vignette offset={0.26} darkness={0.6} />
         </EffectComposer>
       )}
       <Ready onReady={onReady} />

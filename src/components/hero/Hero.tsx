@@ -123,7 +123,23 @@ export default function Hero({ quality, mobile }: Props) {
             aria-hidden
           >
             {quality === 'static' && (
-              <img src="/assets/mascot-full.webp" alt="" className="floaty absolute inset-0 m-auto h-full w-auto max-w-full object-contain" />
+              <>
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-[-6%] rounded-full"
+                  style={{ background: 'radial-gradient(ellipse at 52% 62%, rgba(8,5,18,.78) 0%, rgba(13,10,26,.42) 48%, transparent 74%)' }}
+                />
+                <img
+                  src="/assets/mascot-full.webp"
+                  alt=""
+                  className="floaty absolute inset-0 m-auto h-full w-auto max-w-full object-contain"
+                  style={{
+                    filter: 'brightness(0.86) contrast(1.1) saturate(1.04) drop-shadow(0 16px 36px rgba(8,5,18,.88))',
+                    maskImage: 'linear-gradient(to bottom, #000 72%, rgba(0,0,0,.62) 86%, transparent 100%)',
+                    WebkitMaskImage: 'linear-gradient(to bottom, #000 72%, rgba(0,0,0,.62) 86%, transparent 100%)',
+                  }}
+                />
+              </>
             )}
           </div>
 
