@@ -48,9 +48,9 @@ function getShadow() {
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(8,5,18,0.88)');
-  gr.addColorStop(0.45, 'rgba(10,6,22,0.52)');
-  gr.addColorStop(0.75, 'rgba(13,10,26,0.18)');
+  gr.addColorStop(0, 'rgba(18,10,36,0.48)');
+  gr.addColorStop(0.45, 'rgba(16,10,32,0.25)');
+  gr.addColorStop(0.75, 'rgba(13,10,26,0.08)');
   gr.addColorStop(1, 'rgba(13,10,26,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, 128, 128);
@@ -114,11 +114,11 @@ function Backdrop({ tex }: { tex: THREE.Texture }) {
     <group position={[px, 0, BG_Z]}>
       <mesh>
         <planeGeometry args={[w, h]} />
-        <meshBasicMaterial map={tex} toneMapped={false} color="#dfd8ef" />
+        <meshBasicMaterial map={tex} toneMapped={false} color="#eee9f7" />
       </mesh>
       {/* animated light pulses locked to features of the lab art */}
-      <Glow position={at(0.63, 0.08)} scale={sz(0.52, 0.16)} color="#FF7A2E" base={0.22} amp={0.1} speed={1.2} />
-      <Glow position={at(0.63, 0.67)} scale={sz(0.58, 0.17)} color="#FF7A2E" base={0.18} amp={0.09} speed={1.0} phase={1} />
+      <Glow position={at(0.63, 0.08)} scale={sz(0.52, 0.16)} color="#FF7A2E" base={0.27} amp={0.12} speed={1.2} />
+      <Glow position={at(0.63, 0.67)} scale={sz(0.58, 0.17)} color="#FF7A2E" base={0.26} amp={0.12} speed={1.0} phase={1} />
       <Glow position={at(0.55, 0.32)} scale={sz(0.11, 0.62)} color="#D8B4FF" base={0.1} amp={0.05} speed={0.7} />
       <Glow position={at(0.095, 0.38)} scale={sz(0.24, 0.32)} color="#A855F7" base={0.2} amp={0.08} speed={1.7} />
       <Glow position={at(0.9, 0.45)} scale={sz(0.2, 0.22)} color="#A855F7" base={0.17} amp={0.07} speed={1.4} phase={2} />
@@ -181,37 +181,40 @@ void main(){
   float warm = smoothstep(.18,.78,col.r) * smoothstep(.02,.32,col.r-col.b);
   float pulse = .5+.5*sin(uTime*2.0 + vUv.y*8.0 - vUv.x*3.0);
 
-  // Keep dark cloak & hood fabric moody and deep while keeping glowing eyes/circuits crisp
-  vec3 deep = pow(max(col, vec3(0.0)), vec3(1.16)) * 0.78;
-  col = mix(deep, col, warm * 0.85);
-  col += col * warm * (.14 + .26 * pulse);
+  // Subtle depth curve keeping natural brightness and glowing eyes/circuits crisp
+  vec3 deep = pow(max(col, vec3(0.0)), vec3(1.04)) * 0.95;
+  col = mix(deep, col, warm * 0.9);
+  col += col * warm * (.18 + .38 * pulse);
 
-  // Warm bounce from floating chip: strictly luminance-gated so black mask & shadows never wash out
-  float d1 = distance(vW.xy, uLightA.xy) / (uLightR * 0.85);
-  float la = 1.0 / (1.0 + d1 * d1 * 3.8); la *= la;
+  // Warm bounce from floating chip: brightens hand & cloak folds cleanly while keeping eye-mask dark
+  float d1 = distance(vW.xy, uLightA.xy) / (uLightR * 0.95);
+  float la = 1.0 / (1.0 + d1 * d1 * 2.8); la *= la;
   float flick = .88 + .12 * sin(uTime * 3.1) + .04 * sin(uTime * 11.0);
-  float catchMask = smoothstep(.014, .22, lum);
-  col += vec3(1., .42, .12) * la * flick * catchMask * (.16 + lum * .38);
+  float catchMask = smoothstep(.008, .15, lum);
+  col += vec3(1., .46, .14) * la * flick * (.018 + catchMask * (.28 + lum * .65));
 
-  // Subtle cursor glint on lit folds without lifting shadows
+  // Cursor glint across folds
   float d2 = distance(vW.xy, uLightB.xy) / (uLightR * 1.15);
-  float lb = 1.0 / (1.0 + d2 * d2 * 3.2); lb *= lb;
-  col += vec3(1., .48, .18) * lb * .24 * catchMask * uLightB.z;
+  float lb = 1.0 / (1.0 + d2 * d2 * 3.0); lb *= lb;
+  col += vec3(1., .5, .2) * lb * .32 * (.01 + catchMask * .7) * uLightB.z;
 
-  // Localized subtle edge glint only near the floating chip (no full-silhouette sticker outline)
+  // Ambient violet light-wrap + warm chip rim along hood/shoulders so edges blend into lab light
   float ar = texture2D(uMap, vUv + vec2(uPx.x * 4., 0.)).a;
+  float al = texture2D(uMap, vUv - vec2(uPx.x * 4., 0.)).a;
   float ab = texture2D(uMap, vUv + vec2(0., -uPx.y * 4.)).a;
-  float rim = (a * (1. - ar) + a * (1. - ab) * .5) * smoothstep(.16, .62, vUv.y);
-  col += vec3(1., .46, .14) * rim * la * (.35 + .2 * pulse);
+  float rim = (a * (1. - ar) + a * (1. - ab) * .4) * smoothstep(.14, .58, vUv.y);
+  float rimWrap = (a * (1. - al) + a * (1. - ar)) * smoothstep(.28, .75, vUv.y);
+  col += vec3(1., .48, .16) * rim * la * (.38 + .24 * pulse);
+  col += vec3(.45, .20, .75) * rimWrap * .16;
 
-  // Smooth floor, side-cape & anti-aliased fringe blending into the dark lab room
-  float floorFade = smoothstep(.0, .18, vUv.y);
-  float sideFade = smoothstep(.02, .18, vUv.x) * (1. - smoothstep(.82, .98, vUv.x));
-  float lowerSide = mix(1., sideFade, smoothstep(.42, .05, vUv.y) * .65);
-  col *= mix(.52, 1., floorFade);
-  col = mix(vec3(.004, .003, .012), col, smoothstep(.08, .85, a));
+  // Soft floor, lower-corner & edge-fringe blending without fading lower chest too high up
+  float floorFade = smoothstep(.0, .10, vUv.y);
+  float sideFade = smoothstep(.02, .14, vUv.x) * (1. - smoothstep(.86, .98, vUv.x));
+  float lowerSide = mix(1., sideFade, smoothstep(.32, .02, vUv.y) * .45);
+  col *= mix(.76, 1., floorFade);
+  col = mix(vec3(.012, .007, .032), col, smoothstep(.08, .80, a));
 
-  if (uReflect > .5) { a *= .14 * (1. - smoothstep(0., .34, vUv.y)); col *= .45; }
+  if (uReflect > .5) { a *= .18 * (1. - smoothstep(0., .38, vUv.y)); col *= .62; }
   else { a *= floorFade * lowerSide; }
 
   gl_FragColor = vec4(col, a * uOpacity);
@@ -267,7 +270,7 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
     if (ringsG.current) { ringsG.current.position.set(cx, cy, unit * 0.2); ringsG.current.scale.setScalar(unit); }
     if (glowM.current) {
       glowM.current.position.set(cx, cy, unit * 0.18);
-      glowM.current.scale.setScalar(unit * (1.85 + 0.16 * Math.sin(t * 1.6)));
+      glowM.current.scale.setScalar(unit * (2.15 + 0.18 * Math.sin(t * 1.6)));
     }
     if (light.current) { light.current.position.set(cx, cy, unit * 1.3); light.current.intensity = 4.6 * unit * unit * (0.9 + 0.1 * Math.sin(t * 3.1)); }
     if (violet.current) { violet.current.position.set(cx - unit * 2.6, cy + unit * 2.4, unit * 2); violet.current.intensity = 5 * unit * unit; }
@@ -304,10 +307,10 @@ function MascotRig({ tex, logo, slot, quality }: { tex: THREE.Texture; logo: THR
         <shaderMaterial vertexShader={mascotVert} fragmentShader={mascotFrag} uniforms={reflUniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* tight warm bloom around the floating chip only */}
+      {/* warm bloom around the floating chip */}
       <mesh ref={glowM} renderOrder={3}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial map={getGlow()} color="#FF7A2E" transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={getGlow()} color="#FF7A2E" transparent opacity={0.18} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
 
       <ambientLight intensity={0.35} color="#7a5cc0" />
@@ -493,8 +496,8 @@ function Scene({ quality, slot, onReady, bloom }: { quality: Quality; slot: Muta
       )}
       {bloom && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          <Bloom intensity={0.68} luminanceThreshold={0.44} luminanceSmoothing={0.35} mipmapBlur radius={0.68} />
-          <Vignette offset={0.26} darkness={0.6} />
+          <Bloom intensity={0.76} luminanceThreshold={0.38} luminanceSmoothing={0.35} mipmapBlur radius={0.7} />
+          <Vignette offset={0.28} darkness={0.54} />
         </EffectComposer>
       )}
       <Ready onReady={onReady} />
